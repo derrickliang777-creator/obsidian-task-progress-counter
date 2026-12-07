@@ -1,7 +1,7 @@
 {
   "id": "task-progress-counter",
   "name": "Task Progress Counter",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "minAppVersion": "1.4.0",
   "description": "为多个 checkbox 清单显示未完成/已完成数量、百分比和进度条，可选择其中一个显示在状态栏。",
   "author": "Task Progress Counter contributors",

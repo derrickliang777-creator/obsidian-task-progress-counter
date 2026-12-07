@@ -246,6 +246,7 @@ class TaskProgressCounterPlugin extends Plugin {
 		this.addSettingTab(new TaskProgressCounterSettingTab(this.app, this));
 		this.registerCommands();
 		this.registerVaultEvents();
+		this.registerMobileDrawerObserver();
 
 		// 清理旧版本可能遗留的阅读视图内嵌横幅。
 		document.querySelectorAll('.tpc-banner[data-tpc-banner]').forEach((banner) => {
@@ -783,6 +784,43 @@ class TaskProgressCounterPlugin extends Plugin {
 		});
 	}
 
+	registerMobileDrawerObserver() {
+		if (this.isDesktop || typeof MutationObserver === 'undefined' || !document.body) return;
+
+		const observer = new MutationObserver((mutations) => {
+			for (const mutation of mutations) {
+				const target = mutation.target;
+				if (
+					target &&
+					target.classList &&
+					target.classList.contains('workspace-drawer')
+				) {
+					this.scheduleBannerSync(30);
+					break;
+				}
+			}
+		});
+		observer.observe(document.body, {
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['class'],
+		});
+		this.register(() => observer.disconnect());
+	}
+
+	isMobileDrawerOpen() {
+		const backdrop = document.querySelector('.workspace-drawer-backdrop');
+		if (backdrop && this.isMobileElementVisible(backdrop)) return true;
+
+		const drawers = document.querySelectorAll('.workspace-drawer');
+		for (const drawer of drawers) {
+			if (drawer.classList.contains('is-collapsed')) continue;
+			if (drawer.classList.contains('is-pinned')) continue;
+			if (this.isMobileElementVisible(drawer)) return true;
+		}
+		return false;
+	}
+
 	isMobileElementVisible(element) {
 		if (!element) return false;
 		const style = window.getComputedStyle(element);
@@ -959,6 +997,13 @@ class TaskProgressCounterPlugin extends Plugin {
 			if (banner) banner.remove();
 			return;
 		}
+
+		// 文件列表/侧边栏抽屉打开时隐藏横幅，避免覆盖文档列表。
+		if (this.isMobileDrawerOpen()) {
+			if (banner) banner.style.display = 'none';
+			return;
+		}
+		if (banner) banner.style.display = '';
 
 		const host = document.querySelector('.app-container') || document.body;
 		if (!banner) {
