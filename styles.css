@@ -179,22 +179,51 @@
 	line-height: 1.3;
 }
 
-/* iOS/Android: dock above Obsidian's mobile formatting toolbar. */
+/* iOS/Android: default above the bottom bars; JS sets an exact bottom offset. */
 .tpc-mobile-banner {
 	position: fixed;
 	left: max(8px, env(safe-area-inset-left, 0px));
 	right: max(8px, env(safe-area-inset-right, 0px));
-	bottom: calc(var(--keyboard-height, 0px) + var(--mobile-toolbar-height, 52px) + 8px);
+	bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
 	z-index: 30;
 	margin: 0;
-	padding: 8px 10px;
+	padding: 8px 10px 8px 32px;
 	gap: 5px;
 	pointer-events: none;
 	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
 }
 
-.tpc-mobile-banner.tpc-no-toolbar {
-	bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+.tpc-mobile-banner.tpc-positioned {
+	right: auto;
+	bottom: auto;
+	width: min(680px, calc(100vw - 16px));
+}
+
+.tpc-mobile-banner.tpc-dragging {
+	opacity: 0.96;
+	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+}
+
+.tpc-drag-handle {
+	position: absolute;
+	left: 3px;
+	top: 0;
+	bottom: 0;
+	width: 24px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--text-faint);
+	font-size: 16px;
+	line-height: 1;
+	cursor: grab;
+	touch-action: none;
+	pointer-events: auto;
+	user-select: none;
+}
+
+.tpc-mobile-banner.tpc-dragging .tpc-drag-handle {
+	cursor: grabbing;
 }
 
 .tpc-mobile-banner .tpc-banner-main {
@@ -214,7 +243,7 @@
 }
 
 @media (min-width: 700px) {
-	.tpc-mobile-banner {
+	.tpc-mobile-banner:not(.tpc-positioned) {
 		left: 50%;
 		right: auto;
 		width: min(680px, calc(100vw - 32px));

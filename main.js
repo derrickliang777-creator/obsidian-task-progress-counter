@@ -6,6 +6,7 @@ const DEFAULT_SETTINGS = {
 	completedHeading: '## ✔️ 已完成',
 	showStatusBar: true,
 	showNoteBanner: true,
+	mobileBannerPosition: null,
 };
 
 const HORIZONTAL_RULE_RE = /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/;
@@ -155,6 +156,17 @@ function getNoteName(path) {
 	return fileName.replace(/\.md$/i, '') || '未命名笔记';
 }
 
+function normalizeBannerPosition(value) {
+	if (!value || typeof value !== 'object') return null;
+	const leftRatio = Number(value.leftRatio);
+	const topRatio = Number(value.topRatio);
+	if (!Number.isFinite(leftRatio) || !Number.isFinite(topRatio)) return null;
+	return {
+		leftRatio: Math.max(0, Math.min(1, leftRatio)),
+		topRatio: Math.max(0, Math.min(1, topRatio)),
+	};
+}
+
 function isDesktopApp() {
 	if (typeof Platform === 'undefined' || !Platform) return true;
 	if (typeof Platform.isDesktopApp === 'boolean') return Platform.isDesktopApp;
@@ -195,6 +207,7 @@ function buildSettings(raw) {
 			String(data.completedHeading || '').trim() || DEFAULT_SETTINGS.completedHeading,
 		showStatusBar: data.showStatusBar !== false,
 		showNoteBanner: data.showNoteBanner !== false,
+		mobileBannerPosition: normalizeBannerPosition(data.mobileBannerPosition),
 	};
 
 	const needsMigration =
@@ -365,6 +378,11 @@ class TaskProgressCounterPlugin extends Plugin {
 		this.registerDomEvent(window, 'resize', () => {
 			if (!this.isDesktop) this.scheduleBannerSync(80);
 		});
+		if (window.visualViewport) {
+			this.registerDomEvent(window.visualViewport, 'resize', () => {
+				if (!this.isDesktop) this.scheduleBannerSync(80);
+			});
+		}
 	}
 
 	scheduleBannerSync(delay = 40) {
@@ -765,9 +783,9 @@ class TaskProgressCounterPlugin extends Plugin {
 		});
 	}
 
-	isMobileToolbarVisible(toolbar) {
-		if (!toolbar) return false;
-		const style = window.getComputedStyle(toolbar);
+	isMobileElementVisible(element) {
+		if (!element) return false;
+		const style = window.getComputedStyle(element);
 		if (
 			!style ||
 			style.display === 'none' ||
@@ -776,12 +794,135 @@ class TaskProgressCounterPlugin extends Plugin {
 		) {
 			return false;
 		}
-		const rect = toolbar.getBoundingClientRect();
+		const rect = element.getBoundingClientRect();
 		return rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
 	}
 
+	getMobileBottomBarsTop() {
+		let top = null;
+		for (const selector of ['.mobile-toolbar', '.mobile-navbar']) {
+			const element = document.querySelector(selector);
+			if (!this.isMobileElementVisible(element)) continue;
+			const rect = element.getBoundingClientRect();
+			top = top === null ? rect.top : Math.min(top, rect.top);
+		}
+		return top;
+	}
+
+	applyMobileBannerPosition(banner) {
+		const position = this.settings.mobileBannerPosition;
+		if (!position) {
+			banner.classList.remove('tpc-positioned');
+			banner.style.left = '';
+			banner.style.right = '';
+			banner.style.top = 'auto';
+			return;
+		}
+
+		const width = banner.offsetWidth || 0;
+		const height = banner.offsetHeight || 0;
+		const maxLeft = Math.max(4, window.innerWidth - width - 4);
+		const maxTop = Math.max(4, window.innerHeight - height - 4);
+		const left = Math.round(
+			Math.min(maxLeft, Math.max(4, position.leftRatio * window.innerWidth))
+		);
+		const top = Math.round(
+			Math.min(maxTop, Math.max(4, position.topRatio * window.innerHeight))
+		);
+		banner.style.left = `${left}px`;
+		banner.style.top = `${top}px`;
+		banner.style.right = 'auto';
+		banner.style.bottom = 'auto';
+		banner.classList.add('tpc-positioned');
+	}
+
+	ensureMobileDragHandle(banner) {
+		if (banner.querySelector('.tpc-drag-handle')) return;
+
+		const handle = (banner.ownerDocument || document).createElement('div');
+		handle.className = 'tpc-drag-handle';
+		handle.textContent = '⠿';
+		handle.setAttribute('aria-label', '拖动任务进度横幅');
+		handle.title = '拖动横幅';
+		banner.prepend(handle);
+
+		if (!banner.dataset.tpcDragBound) {
+			banner.dataset.tpcDragBound = 'true';
+			banner.addEventListener('pointerdown', (event) =>
+				this.beginMobileBannerDrag(event, banner)
+			);
+		}
+	}
+
+	beginMobileBannerDrag(event, banner) {
+		const handle =
+			event.target && event.target.closest
+				? event.target.closest('.tpc-drag-handle')
+				: null;
+		if (!handle) return;
+		if (event.pointerType === 'mouse' && event.button !== 0) return;
+
+		event.preventDefault();
+		const rect = banner.getBoundingClientRect();
+		const startX = event.clientX;
+		const startY = event.clientY;
+		const startLeft = rect.left;
+		const startTop = rect.top;
+		const pointerId = event.pointerId;
+		let latestLeft = startLeft;
+		let latestTop = startTop;
+
+		banner.classList.add('tpc-dragging', 'tpc-positioned');
+		banner.style.left = `${startLeft}px`;
+		banner.style.top = `${startTop}px`;
+		banner.style.right = 'auto';
+		banner.style.bottom = 'auto';
+
+		try {
+			handle.setPointerCapture(pointerId);
+		} catch (error) {
+			/* ignore */
+		}
+
+		const onMove = (moveEvent) => {
+			if (moveEvent.pointerId !== pointerId) return;
+			moveEvent.preventDefault();
+			const left = startLeft + moveEvent.clientX - startX;
+			const top = startTop + moveEvent.clientY - startY;
+			const maxLeft = Math.max(4, window.innerWidth - banner.offsetWidth - 4);
+			const maxTop = Math.max(4, window.innerHeight - banner.offsetHeight - 4);
+			latestLeft = Math.min(maxLeft, Math.max(4, left));
+			latestTop = Math.min(maxTop, Math.max(4, top));
+			banner.style.left = `${latestLeft}px`;
+			banner.style.top = `${latestTop}px`;
+		};
+
+		const onEnd = (endEvent) => {
+			if (endEvent.pointerId !== pointerId) return;
+			handle.removeEventListener('pointermove', onMove);
+			handle.removeEventListener('pointerup', onEnd);
+			handle.removeEventListener('pointercancel', onEnd);
+			banner.classList.remove('tpc-dragging');
+			try {
+				handle.releasePointerCapture(pointerId);
+			} catch (error) {
+				/* ignore */
+			}
+
+			this.settings.mobileBannerPosition = {
+				leftRatio: latestLeft / Math.max(1, window.innerWidth),
+				topRatio: latestTop / Math.max(1, window.innerHeight),
+			};
+			this.saveSettings();
+		};
+
+		handle.addEventListener('pointermove', onMove);
+		handle.addEventListener('pointerup', onEnd);
+		handle.addEventListener('pointercancel', onEnd);
+	}
+
 	syncMobileBanner() {
-		// 移动端只使用一个固定在底部的横幅，避免多个视图叠加。
+		// 移动端只使用一个可拖动横幅，避免多个视图叠加。
 		document.querySelectorAll('.tpc-view-banner').forEach((banner) => banner.remove());
 		document.querySelectorAll('.tpc-banner[data-tpc-banner]').forEach((banner) => {
 			if (!banner.classList.contains('tpc-mobile-banner')) banner.remove();
@@ -832,9 +973,24 @@ class TaskProgressCounterPlugin extends Plugin {
 			if (candidate !== banner) candidate.remove();
 		});
 
-		const toolbar = document.querySelector('.mobile-toolbar');
-		banner.classList.toggle('tpc-no-toolbar', !this.isMobileToolbarVisible(toolbar));
 		this.populateBanner(banner, this.statsByPath.get(path), path);
+		this.ensureMobileDragHandle(banner);
+
+		if (!this.settings.mobileBannerPosition) {
+			const top = this.getMobileBottomBarsTop();
+			if (top === null) {
+				banner.style.bottom = '';
+			} else {
+				banner.style.bottom = `${Math.max(8, window.innerHeight - top + 8)}px`;
+			}
+		}
+		this.applyMobileBannerPosition(banner);
+	}
+
+	async resetMobileBannerPosition() {
+		this.settings.mobileBannerPosition = null;
+		await this.saveSettings();
+		this.syncMobileBanner();
 	}
 
 	applyDisplaySettings() {
@@ -1050,7 +1206,7 @@ class TaskProgressCounterSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('显示任务进度横幅')
-			.setDesc('桌面端显示在笔记顶部；移动端固定在底部工具栏上方，显示复选框统计、完成度和进度条。')
+			.setDesc('桌面端显示在笔记顶部；移动端默认显示在底部栏上方，可拖动横幅左侧的 ⠿ 把手调整位置。')
 			.addToggle((toggle) =>
 				toggle.setValue(this.plugin.settings.showNoteBanner).onChange(async (value) => {
 					this.plugin.settings.showNoteBanner = value;
@@ -1059,6 +1215,18 @@ class TaskProgressCounterSettingTab extends PluginSettingTab {
 					this.plugin.scheduleBannerSync(0);
 				})
 			);
+
+		if (!this.plugin.isDesktop) {
+			new Setting(containerEl)
+				.setName('移动端横幅位置')
+				.setDesc('横幅左侧的 ⠿ 把手可以拖动。这里可以把位置恢复到默认的底部工具栏上方。')
+				.addButton((button) =>
+					button.setButtonText('重置位置').onClick(async () => {
+						await this.plugin.resetMobileBannerPosition();
+						this.display();
+					})
+				);
+		}
 
 		new Setting(containerEl)
 			.setName('已完成标题')
