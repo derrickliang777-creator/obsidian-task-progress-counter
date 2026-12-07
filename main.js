@@ -1,4 +1,4 @@
-const { Plugin, PluginSettingTab, Setting, Notice, TFile, Platform } = require('obsidian');
+const { Plugin, PluginSettingTab, Setting, Notice, TFile, Platform, MarkdownView } = require('obsidian');
 
 const DEFAULT_SETTINGS = {
 	trackedPaths: [],
@@ -362,6 +362,9 @@ class TaskProgressCounterPlugin extends Plugin {
 		this.registerEvent(this.app.workspace.on('file-open', () => this.scheduleBannerSync(40)));
 		this.registerEvent(this.app.workspace.on('layout-change', () => this.scheduleBannerSync(40)));
 		this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.scheduleBannerSync(40)));
+		this.registerDomEvent(window, 'resize', () => {
+			if (!this.isDesktop) this.scheduleBannerSync(80);
+		});
 	}
 
 	scheduleBannerSync(delay = 40) {
@@ -710,6 +713,11 @@ class TaskProgressCounterPlugin extends Plugin {
 	}
 
 	syncViewBanners() {
+		if (!this.isDesktop) {
+			this.syncMobileBanner();
+			return;
+		}
+
 		const tracked = new Set(this.settings.trackedPaths);
 		const showBanners = this.settings.showNoteBanner;
 
@@ -755,6 +763,78 @@ class TaskProgressCounterPlugin extends Plugin {
 		document.querySelectorAll('.tpc-banner[data-tpc-banner]').forEach((banner) => {
 			if (!banner.classList.contains('tpc-view-banner')) banner.remove();
 		});
+	}
+
+	isMobileToolbarVisible(toolbar) {
+		if (!toolbar) return false;
+		const style = window.getComputedStyle(toolbar);
+		if (
+			!style ||
+			style.display === 'none' ||
+			style.visibility === 'hidden' ||
+			Number(style.opacity) === 0
+		) {
+			return false;
+		}
+		const rect = toolbar.getBoundingClientRect();
+		return rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+	}
+
+	syncMobileBanner() {
+		// 移动端只使用一个固定在底部的横幅，避免多个视图叠加。
+		document.querySelectorAll('.tpc-view-banner').forEach((banner) => banner.remove());
+		document.querySelectorAll('.tpc-banner[data-tpc-banner]').forEach((banner) => {
+			if (!banner.classList.contains('tpc-mobile-banner')) banner.remove();
+		});
+
+		let view = null;
+		try {
+			view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		} catch (error) {
+			view = null;
+		}
+
+		// 某些移动端布局下 getActiveViewOfType 可能返回 null，用当前文件兜底。
+		if (!view) {
+			const activeFile = this.app.workspace.getActiveFile();
+			if (activeFile) {
+				const activePath = cleanPath(activeFile.path);
+				const leaf = this.app.workspace
+					.getLeavesOfType('markdown')
+					.find(
+						(candidate) =>
+							candidate.view &&
+							candidate.view.file &&
+							cleanPath(candidate.view.file.path) === activePath
+					);
+				if (leaf) view = leaf.view;
+			}
+		}
+
+		const path = view && view.file ? cleanPath(view.file.path) : '';
+		let banner = document.querySelector('.tpc-mobile-banner');
+
+		if (!this.settings.showNoteBanner || !path || !this.isTracked(path)) {
+			if (banner) banner.remove();
+			return;
+		}
+
+		const host = document.querySelector('.app-container') || document.body;
+		if (!banner) {
+			banner = (host.ownerDocument || document).createElement('div');
+			banner.className = 'tpc-banner tpc-mobile-banner';
+			banner.setAttribute('data-tpc-banner', 'true');
+			host.appendChild(banner);
+		}
+		if (banner.parentElement !== host) host.appendChild(banner);
+
+		document.querySelectorAll('.tpc-mobile-banner').forEach((candidate) => {
+			if (candidate !== banner) candidate.remove();
+		});
+
+		const toolbar = document.querySelector('.mobile-toolbar');
+		banner.classList.toggle('tpc-no-toolbar', !this.isMobileToolbarVisible(toolbar));
+		this.populateBanner(banner, this.statsByPath.get(path), path);
 	}
 
 	applyDisplaySettings() {
@@ -969,8 +1049,8 @@ class TaskProgressCounterSettingTab extends PluginSettingTab {
 		containerEl.createEl('h3', { text: '任务进度横幅' });
 
 		new Setting(containerEl)
-			.setName('显示在笔记顶部')
-			.setDesc('在所有应用文档的编辑/阅读视图顶部显示复选框统计、完成度和进度条。')
+			.setName('显示任务进度横幅')
+			.setDesc('桌面端显示在笔记顶部；移动端固定在底部工具栏上方，显示复选框统计、完成度和进度条。')
 			.addToggle((toggle) =>
 				toggle.setValue(this.plugin.settings.showNoteBanner).onChange(async (value) => {
 					this.plugin.settings.showNoteBanner = value;

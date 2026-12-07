@@ -7,10 +7,10 @@ An Obsidian plugin that shows task progress for multiple checkbox lists, with an
 ## Features
 
 - Track multiple notes at once.
-- Each tracked note shows a progress banner at the top of the note, in both editing and reading views.
+- Each tracked note shows a progress banner in both editing and reading views.
 - Choose one tracked note to display in the desktop status bar.
 - Auto-refresh when tracked files change, and every 60 seconds.
-- Mobile-friendly: iOS/Android do not have the desktop status bar, so the top banner is the primary display.
+- Mobile-friendly: on iOS/Android the banner docks above Obsidian's bottom formatting toolbar; desktop status-bar settings are hidden.
 - Read-only: the plugin never modifies note contents.
 
 ## Installation
@@ -41,7 +41,7 @@ Restart Obsidian and enable the plugin in **Settings → Community plugins**.
 
 1. Open the plugin settings.
 2. Add notes with **Add current note** or **Add by path**.
-3. Open any tracked note. A progress banner appears at the top.
+3. Open any tracked note. A progress banner appears at the top on desktop, or above the bottom toolbar on mobile.
 4. On desktop, choose **Status bar document** to display one note's progress in the status bar.
 
 ## Note format
@@ -77,8 +77,8 @@ Rules:
 
 Obsidian plugins are cross-platform JavaScript. This plugin uses no Node.js or Electron-only APIs and declares `"isDesktopOnly": false`.
 
-- macOS/Windows: top banner + desktop status bar.
-- iOS/Android: top banner; desktop status-bar settings are hidden.
+- macOS/Windows: banner at the top of the note + desktop status bar.
+- iOS/Android: banner fixed above the bottom formatting toolbar; desktop status-bar settings are hidden.
 
 ## License
 
