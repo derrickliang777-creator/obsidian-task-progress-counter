@@ -1,0 +1,10 @@
+{
+	"id": "task-progress-counter",
+	"name": "Task Progress Counter",
+	"version": "2.1.0",
+	"minAppVersion": "1.4.0",
+	"description": "为多个 checkbox 清单显示未完成/已完成数量、百分比和进度条，可选择其中一个显示在状态栏。",
+	"author": "Drcthecoder",
+	"authorUrl": "https://github.com/derrickliang777-creator",
+	"isDesktopOnly": false
+}
