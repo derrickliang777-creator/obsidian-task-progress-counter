@@ -787,23 +787,47 @@ class TaskProgressCounterPlugin extends Plugin {
 	registerMobileDrawerObserver() {
 		if (this.isDesktop || typeof MutationObserver === 'undefined' || !document.body) return;
 
+		const isDrawerNode = (node) =>
+			node &&
+			node.classList &&
+			(node.classList.contains('workspace-drawer') ||
+				node.classList.contains('workspace-drawer-backdrop'));
+
 		const observer = new MutationObserver((mutations) => {
+			let shouldSync = false;
+
 			for (const mutation of mutations) {
-				const target = mutation.target;
-				if (
-					target &&
-					target.classList &&
-					target.classList.contains('workspace-drawer')
-				) {
-					this.scheduleBannerSync(30);
+				if (isDrawerNode(mutation.target)) {
+					shouldSync = true;
 					break;
 				}
+
+				if (mutation.type !== 'childList') continue;
+				const nodes = [...mutation.addedNodes, ...mutation.removedNodes];
+				for (const node of nodes) {
+					if (isDrawerNode(node)) {
+						shouldSync = true;
+						break;
+					}
+					if (
+						node &&
+						node.querySelector &&
+						node.querySelector('.workspace-drawer-backdrop')
+					) {
+						shouldSync = true;
+						break;
+					}
+				}
+				if (shouldSync) break;
 			}
+
+			if (shouldSync) this.scheduleBannerSync(30);
 		});
 		observer.observe(document.body, {
 			subtree: true,
+			childList: true,
 			attributes: true,
-			attributeFilter: ['class'],
+			attributeFilter: ['class', 'style'],
 		});
 		this.register(() => observer.disconnect());
 	}
@@ -814,7 +838,6 @@ class TaskProgressCounterPlugin extends Plugin {
 
 		const drawers = document.querySelectorAll('.workspace-drawer');
 		for (const drawer of drawers) {
-			if (drawer.classList.contains('is-collapsed')) continue;
 			if (drawer.classList.contains('is-pinned')) continue;
 			if (this.isMobileElementVisible(drawer)) return true;
 		}
@@ -833,7 +856,14 @@ class TaskProgressCounterPlugin extends Plugin {
 			return false;
 		}
 		const rect = element.getBoundingClientRect();
-		return rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+		return (
+			rect.height > 0 &&
+			rect.width > 0 &&
+			rect.bottom > 0 &&
+			rect.right > 0 &&
+			rect.top < window.innerHeight &&
+			rect.left < window.innerWidth
+		);
 	}
 
 	getMobileBottomBarsTop() {

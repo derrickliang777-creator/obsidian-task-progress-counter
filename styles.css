@@ -204,11 +204,6 @@
 	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
 }
 
-/* Hide the fixed mobile banner while an unpinned sidebar/file drawer is open. */
-body:has(.workspace-drawer:not(.is-collapsed):not(.is-pinned)) .tpc-mobile-banner {
-	display: none !important;
-}
-
 .tpc-drag-handle {
 	position: absolute;
 	left: 3px;
